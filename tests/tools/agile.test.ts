@@ -36,9 +36,7 @@ describe('jira_list_boards', () => {
     mockJson({
       total: 1,
       isLast: true,
-      values: [
-        { id: 42, name: 'Platform Scrum', type: 'scrum', location: { projectKey: 'PROJ' } },
-      ],
+      values: [{ id: 42, name: 'Platform Scrum', type: 'scrum', location: { projectKey: 'PROJ' } }],
     });
     const res = await tools().jira_list_boards.handler({});
     expect(res.content[0].text).toContain('Platform Scrum');
@@ -191,5 +189,32 @@ describe('jira_manage_sprint', () => {
       issueKeys: [],
     });
     expect(res.isError).toBe(true);
+  });
+});
+
+describe('jira_list_boards with ProjectScope', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('filters boards to projects in JIRA_PROJECTS', async () => {
+    const { ProjectScope } = await import('../../src/project-scope.js');
+    mockJson({
+      values: [
+        { id: 1, name: 'Allowed Board', type: 'scrum', location: { projectKey: 'PROJ' } },
+        { id: 2, name: 'Secret Board', type: 'kanban', location: { projectKey: 'SECRET' } },
+        { id: 3, name: 'Unscoped Board', type: 'scrum' },
+      ],
+      total: 3,
+      isLast: true,
+    });
+
+    const scopedTools = createAgileTools(new JiraClient(testConfig), new ProjectScope(['PROJ']));
+    const res = await scopedTools.jira_list_boards.handler({});
+    expect(res.isError).toBeFalsy();
+    expect(res.content[0].text).toContain('Allowed Board');
+    expect(res.content[0].text).not.toContain('Secret Board');
+    expect(res.content[0].text).not.toContain('Unscoped Board');
   });
 });

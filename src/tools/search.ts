@@ -35,17 +35,41 @@ function textResult(text: string, isError = false): ToolResult {
   return { content: [{ type: 'text', text }], isError };
 }
 
+function formatFieldValue(val: unknown): string {
+  if (val === null || val === undefined) return 'None';
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+    return String(val);
+  }
+  if (Array.isArray(val)) {
+    if (val.length === 0) return 'None';
+    return val.map((item) => formatFieldValue(item)).join(', ');
+  }
+  if (typeof val === 'object') {
+    const obj = val as Record<string, unknown>;
+    if (typeof obj.displayName === 'string') return obj.displayName;
+    if (typeof obj.name === 'string') return obj.name;
+    if (typeof obj.value === 'string') return obj.value;
+    if (typeof obj.key === 'string') return obj.key;
+    return JSON.stringify(obj);
+  }
+  return String(val);
+}
+
+const CORE_RENDERED_FIELDS = new Set(['summary', 'status', 'assignee']);
+
 export function createSearchTools(client: JiraClient) {
   return {
     jira_search: {
       description:
         'Search Jira issues using JQL (Jira Query Language). Returns matching issues by key, ' +
-        'summary, status and assignee. Paginates with an opaque nextPageToken — pass the token ' +
+        'summary, status and assignee (plus any extra fields requested via fields). Paginates with an opaque nextPageToken — pass the token ' +
         'from a previous response to fetch the next page. Set includeTotal for an approximate match count.',
       inputSchema: searchSchema,
       handler: async (args: Record<string, unknown>): Promise<ToolResult> => {
         const parsed = searchSchema.parse(args);
-        const fields = parsed.fields?.join(',') || 'summary,status,assignee,issuetype,priority';
+        const requestedFields =
+          parsed.fields && parsed.fields.length > 0 ? parsed.fields : undefined;
+        const fields = requestedFields?.join(',') || 'summary,status,assignee,issuetype,priority';
 
         const params = new URLSearchParams({
           jql: parsed.jql,
@@ -57,7 +81,9 @@ export function createSearchTools(client: JiraClient) {
           params.set('nextPageToken', parsed.nextPageToken);
         }
 
-        const res = await client.get<JqlSearchResult>(`/rest/api/3/search/jql?${params.toString()}`);
+        const res = await client.get<JqlSearchResult>(
+          `/rest/api/3/search/jql?${params.toString()}`,
+        );
         if (!res.ok) return textResult(res.error!, true);
 
         const data = res.data!;
@@ -80,11 +106,21 @@ export function createSearchTools(client: JiraClient) {
           return textResult(`No issues found for JQL: ${parsed.jql}${suffix}`);
         }
 
+        const extraFields = requestedFields
+          ? requestedFields.filter((f) => !CORE_RENDERED_FIELDS.has(f))
+          : [];
+
         const lines = issues.map((issue) => {
           const status = (issue.fields?.status as Record<string, unknown>)?.name ?? 'Unknown';
           const assignee =
             (issue.fields?.assignee as Record<string, unknown>)?.displayName ?? 'Unassigned';
-          return `- **${issue.key}**: ${issue.fields?.summary ?? 'No summary'} [${status}] (${assignee})`;
+          const base = `- **${issue.key}**: ${issue.fields?.summary ?? 'No summary'} [${status}] (${assignee})`;
+          if (extraFields.length === 0) return base;
+
+          const extras = extraFields
+            .filter((f) => issue.fields && f in issue.fields)
+            .map((f) => `${f}: ${formatFieldValue(issue.fields[f])}`);
+          return extras.length > 0 ? `${base}\n  ${extras.join(' | ')}` : base;
         });
 
         const countPart = total !== undefined ? ` of ~${total} total` : '';

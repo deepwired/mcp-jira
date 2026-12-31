@@ -56,6 +56,54 @@ describe('jira_get_issue', () => {
     const tools = createIssueTools(makeClient());
     await expect(tools.jira_get_issue.handler({ issueKey: '' })).rejects.toThrow();
   });
+
+  it('fetches and renders components, fixVersions, parent, and subtasks by default', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({
+          key: 'PROJ-123',
+          id: '10001',
+          fields: {
+            summary: 'Migrate auth',
+            status: { name: 'In Progress' },
+            issuetype: { name: 'Story' },
+            priority: { name: 'High' },
+            assignee: { displayName: 'Alice' },
+            reporter: { displayName: 'Bob' },
+            labels: ['security'],
+            components: [{ name: 'API' }, { name: 'Gateway' }],
+            fixVersions: [{ name: '2.1.0' }],
+            parent: { key: 'PROJ-100', fields: { summary: 'Auth Epic' } },
+            subtasks: [
+              {
+                key: 'PROJ-124',
+                fields: { summary: 'Update client', status: { name: 'Done' } },
+              },
+            ],
+            description: 'Details here',
+          },
+        }),
+      headers: new Headers(),
+    });
+    global.fetch = fetchMock;
+
+    const tools = createIssueTools(makeClient());
+    const result = await tools.jira_get_issue.handler({ issueKey: 'PROJ-123' });
+    const url = fetchMock.mock.calls[0][0] as string;
+    expect(url).toContain('parent');
+    expect(url).toContain('subtasks');
+    expect(url).toContain('fixVersions');
+    expect(url).not.toContain(',comment');
+
+    const text = result.content[0].text;
+    expect(text).toContain('Components: API, Gateway');
+    expect(text).toContain('Fix Versions: 2.1.0');
+    expect(text).toContain('Parent: PROJ-100: Auth Epic');
+    expect(text).toContain('Subtasks (1):');
+    expect(text).toContain('PROJ-124: Update client [Done]');
+  });
 });
 
 describe('jira_create_issue', () => {

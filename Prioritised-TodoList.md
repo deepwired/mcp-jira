@@ -1,8 +1,9 @@
 # Prioritised Todo List
 
-Status as of v2.0.0. See [docs/PARITY-PLAN.md](docs/PARITY-PLAN.md) for the
-reasoning behind what was built and what was deliberately cut, and
-[CHANGELOG.md](CHANGELOG.md) for the release history.
+Status as of v2.1.0. See [docs/PARITY-PLAN.md](docs/PARITY-PLAN.md) and
+[docs/V2.1-PLAN.md](docs/V2.1-PLAN.md) for the reasoning behind what was built
+and what was deliberately cut, and [CHANGELOG.md](CHANGELOG.md) for the release
+history.
 
 ## Core Infrastructure
 - [x] Scoped API token auth (Basic auth via `api.atlassian.com` gateway)
@@ -64,8 +65,7 @@ reasoning behind what was built and what was deliberately cut, and
 ## Boards & Sprints
 - [x] List boards, list sprints, sprint issues
 - [x] Create / update / start / close sprint, move issues into sprint
-- [ ] **Verify against a token carrying `jira-software` scopes** — this is the
-      only untested surface in v2.0.0
+- [x] Verified against a token carrying only `jira-software` scopes
 
 ## Deliberately not built
 Cut after surveying 754 issues across the two leading Atlassian MCP servers
@@ -88,16 +88,16 @@ Cut after surveying 754 issues across the two leading Atlassian MCP servers
 - [x] npm package (`mcp-jira-scoped`)
 - [x] MCP Registry config (`server.json`)
 - [x] Smithery config (`smithery.yaml`)
-- [x] Publish to npm (v1.1.0)
-- [ ] Publish v2.0.0
-- [ ] Register on MCP Registry
+- [x] Publish to npm (v1.1.0, v1.2.0, v2.0.0)
+- [ ] Publish v2.1.0 (tag `v2.1.0` after merge — triggers npm + MCP Registry + GitHub Release)
+- [ ] Sync MCP Registry from v1.0.0 → v2.1.0 (automated by release workflow)
 - [ ] Register on Smithery.ai
 - [ ] Submit to awesome-mcp-servers list
 
 ## CI & Quality
-- [x] GitHub Actions CI (Node 18, 20, 22)
+- [x] GitHub Actions CI (Node 18 smoke, Node 20/22/24 full suite)
 - [x] Pre-commit hook (secret detection)
-- [x] 260 offline tests passing
-- [x] Registry integrity tests (every tool has a scope spec, and vice versa)
+- [x] 280+ offline tests passing
+- [x] Registry integrity & MCP `ToolAnnotations` tests
+- [x] Automated npm + MCP Registry publish on `v*` tag (`.github/workflows/release.yml`)
 - [ ] Code coverage reporting
-- [ ] Automated npm publish on tag

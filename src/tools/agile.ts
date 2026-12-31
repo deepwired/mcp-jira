@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { JiraClient } from '../client.js';
+import { ProjectScope } from '../project-scope.js';
 import { JiraIssue, ToolResult } from '../types.js';
 
 /**
@@ -50,10 +51,7 @@ const manageSprintSchema = z.object({
   action: z
     .enum(['create', 'update', 'add_issues'])
     .describe('create a sprint, update its fields, or move issues into it.'),
-  boardId: z
-    .union([z.string(), z.number()])
-    .optional()
-    .describe('Required for action "create".'),
+  boardId: z.union([z.string(), z.number()]).optional().describe('Required for action "create".'),
   sprintId: z
     .union([z.string(), z.number()])
     .optional()
@@ -92,13 +90,12 @@ function textResult(text: string, isError = false): ToolResult {
 function summariseIssues(issues: JiraIssue[]): string[] {
   return issues.map((i) => {
     const status = (i.fields?.status as Record<string, unknown>)?.name ?? 'Unknown';
-    const assignee =
-      (i.fields?.assignee as Record<string, unknown>)?.displayName ?? 'Unassigned';
+    const assignee = (i.fields?.assignee as Record<string, unknown>)?.displayName ?? 'Unassigned';
     return `- **${i.key}**: ${i.fields?.summary ?? 'No summary'} [${status}] (${assignee})`;
   });
 }
 
-export function createAgileTools(client: JiraClient) {
+export function createAgileTools(client: JiraClient, projectScope?: ProjectScope) {
   return {
     jira_list_boards: {
       description:
@@ -119,12 +116,26 @@ export function createAgileTools(client: JiraClient) {
         );
         if (!res.ok) return textResult(res.error!, true);
 
-        const boards = res.data?.values ?? [];
-        if (boards.length === 0) {
+        const rawBoards = res.data?.values ?? [];
+        if (rawBoards.length === 0) {
           return textResult(
             'No boards returned. If you expected some, check that the token has both ' +
               '`read:board-scope:jira-software` and `read:project:jira` — the board endpoint ' +
               'needs the project scope too, and returns 401 or an empty list without it.',
+          );
+        }
+
+        const boards = projectScope?.isActive
+          ? rawBoards.filter(
+              (b) =>
+                typeof b.location?.projectKey === 'string' &&
+                projectScope.allows(b.location.projectKey),
+            )
+          : rawBoards;
+
+        if (boards.length === 0) {
+          return textResult(
+            `No boards match JIRA_PROJECTS (${projectScope!.projects.join(', ')}).`,
           );
         }
 
@@ -162,7 +173,9 @@ export function createAgileTools(client: JiraClient) {
 
         const lines = sprints.map((s) => {
           const dates =
-            s.startDate && s.endDate ? ` ${s.startDate.slice(0, 10)} → ${s.endDate.slice(0, 10)}` : '';
+            s.startDate && s.endDate
+              ? ` ${s.startDate.slice(0, 10)} → ${s.endDate.slice(0, 10)}`
+              : '';
           const goal = s.goal ? `\n  Goal: ${s.goal}` : '';
           return `- **${s.name}** (id: ${s.id}, ${s.state})${dates}${goal}`;
         });

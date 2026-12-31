@@ -231,4 +231,84 @@ describe('JiraClient error decoder', () => {
     await new JiraClient(testConfig).delete('/rest/api/3/thing/1', { reason: 'cleanup' });
     expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify({ reason: 'cleanup' }));
   });
+
+  it('preserves Jira JSON error details alongside gateway hints on 401/403/404 and redacts secrets', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      json: () =>
+        Promise.resolve({
+          errorMessages: ['Issue Does Not Exist (leaked test-token-123)'],
+        }),
+      headers: new Headers(),
+    });
+
+    const res = await new JiraClient(testConfig).get('/rest/api/3/issue/PROJ-999');
+    expect(res.ok).toBe(false);
+    expect(res.status).toBe(404);
+    expect(res.error).toContain('api.atlassian.com/ex/jira');
+    expect(res.error).toContain('Jira detail: Issue Does Not Exist (leaked [REDACTED])');
+    expect(res.error).not.toContain('test-token-123');
+  });
+
+  it('retries 429 when Retry-After is within cap and succeeds on retry', async () => {
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Retry-After': '2' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ key: 'PROJ-1' }),
+        headers: new Headers(),
+      });
+    global.fetch = fetchMock;
+
+    const c = new JiraClient(testConfig, { sleep });
+    const res = await c.get('/rest/api/3/issue/PROJ-1');
+    expect(res.ok).toBe(true);
+    expect(res.data).toEqual({ key: 'PROJ-1' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledWith(2000);
+  });
+
+  it('retries 429 with exponential backoff when Retry-After is omitted and stops after maxRetries', async () => {
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      headers: new Headers(),
+    });
+    global.fetch = fetchMock;
+
+    const c = new JiraClient(testConfig, { sleep, maxRetries: 2 });
+    const res = await c.get('/rest/api/3/issue/PROJ-1');
+    expect(res.ok).toBe(false);
+    expect(res.status).toBe(429);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(sleep).toHaveBeenNthCalledWith(1, 500);
+    expect(sleep).toHaveBeenNthCalledWith(2, 1000);
+  });
+
+  it('does not stall or retry when Retry-After exceeds the 10s cap', async () => {
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      headers: new Headers({ 'Retry-After': '30' }),
+    });
+    global.fetch = fetchMock;
+
+    const c = new JiraClient(testConfig, { sleep });
+    const res = await c.get('/rest/api/3/issue/PROJ-1');
+    expect(res.ok).toBe(false);
+    expect(res.status).toBe(429);
+    expect(res.retryAfter).toBe(30);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
 });

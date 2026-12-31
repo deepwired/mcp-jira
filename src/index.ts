@@ -23,8 +23,8 @@ import { createAgileTools } from './tools/agile.js';
 import { createVersionTools } from './tools/versions.js';
 import { createFilterTools } from './tools/filters.js';
 
-/** Kept in step with package.json by `npm run check:version`. */
-export const SERVER_VERSION = '2.0.0';
+/** Kept in step with package.json by `npm run check:release`. */
+export const SERVER_VERSION = '2.1.0';
 
 function errorResult(message: string) {
   return {
@@ -95,17 +95,18 @@ export function buildInstructions(
 /**
  * Apply the project allowlist to a tool's arguments before it runs. Doing it
  * here rather than in each tool means a new tool cannot forget to enforce it:
- * anything taking issueKey, projectKey or jql is covered automatically.
+ * anything taking issueKey, epicKey, projectKey or jql is covered automatically.
  */
 export function applyProjectScope(
   scope: ProjectScope,
   args: Record<string, unknown>,
+  toolName?: string,
 ): Record<string, unknown> {
   if (!scope.isActive) return args;
 
   const out = { ...args };
 
-  for (const key of ['issueKey', 'inwardIssueKey', 'outwardIssueKey']) {
+  for (const key of ['issueKey', 'inwardIssueKey', 'outwardIssueKey', 'epicKey']) {
     const value = out[key];
     if (typeof value === 'string' && value !== '') scope.assertIssueKey(value);
   }
@@ -125,6 +126,10 @@ export function applyProjectScope(
 
   if (typeof out.jql === 'string') {
     out.jql = scope.constrainJql(out.jql);
+  } else if (toolName === 'jira_get_sprint_issues') {
+    // Omitting jql on a shared sprint would otherwise return issues from
+    // projects outside JIRA_PROJECTS.
+    out.jql = scope.constrainJql('');
   }
 
   return out;
@@ -140,14 +145,14 @@ export function createServer(config: JiraConfig) {
     ...createIssueTools(client),
     ...createSearchTools(client),
     ...createCommentTools(client),
-    ...createProjectTools(client),
+    ...createProjectTools(client, projectScope),
     ...createUserTools(client),
     ...createLinkTools(client),
     ...createAttachmentTools(client),
     ...createFieldTools(client),
     ...createWorklogTools(client),
     ...createMetaTools(client),
-    ...createAgileTools(client),
+    ...createAgileTools(client, projectScope),
     ...createVersionTools(client),
     ...createFilterTools(client),
   };
@@ -167,27 +172,36 @@ export function createServer(config: JiraConfig) {
     if (!availableToolNames.includes(name)) continue;
 
     const shape = tool.inputSchema.shape;
+    const annotations = TOOL_SPECS[name]?.annotations;
 
-    server.tool(name, tool.description, shape, async (args) => {
-      try {
-        enforceScope(name, config.scopes);
-        const scoped = applyProjectScope(projectScope, args as Record<string, unknown>);
-        const result = await tool.handler(scoped);
-        return {
-          content: result.content,
-          isError: result.isError,
-        };
-      } catch (err) {
-        if (err instanceof z.ZodError) {
-          const messages = err.errors.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ');
-          return errorResult(`Validation error: ${messages}`);
+    server.registerTool(
+      name,
+      {
+        description: tool.description,
+        inputSchema: shape,
+        annotations,
+      },
+      async (args) => {
+        try {
+          enforceScope(name, config.scopes);
+          const scoped = applyProjectScope(projectScope, args as Record<string, unknown>, name);
+          const result = await tool.handler(scoped);
+          return {
+            content: result.content,
+            isError: result.isError,
+          };
+        } catch (err) {
+          if (err instanceof z.ZodError) {
+            const messages = err.issues.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ');
+            return errorResult(`Validation error: ${messages}`);
+          }
+          if (err instanceof Error) {
+            return errorResult(err.message);
+          }
+          return errorResult(String(err));
         }
-        if (err instanceof Error) {
-          return errorResult(err.message);
-        }
-        return errorResult(String(err));
-      }
-    });
+      },
+    );
   }
 
   return server;

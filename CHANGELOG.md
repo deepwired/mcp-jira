@@ -4,6 +4,28 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] — 2026-12-31
+
+Hardening, dependency security updates, MCP `ToolAnnotations`, and automated releases. Non-breaking.
+
+### Added
+- **MCP `ToolAnnotations` on all 44 tools** (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), registered via `server.registerTool()` instead of the deprecated `server.tool()`. Destructive tools with `confirm: true` are marked `destructiveHint: true`, and `jira_download_attachment` is explicitly marked non-read-only because it writes to local disk.
+- **Automated release workflow** (`.github/workflows/release.yml`): pushing a `v*` tag verifies CI gates, publishes to npm with provenance, syncs `server.json` to the Official MCP Registry via GitHub OIDC, and creates a GitHub Release from `CHANGELOG.md`.
+- **Bounded `429` retry with backoff** in `JiraClient`: honors `Retry-After` up to 10 seconds (or exponential backoff when absent) for up to 2 retries before returning a rate-limit error.
+
+### Fixed
+- **`JIRA_PROJECTS` allowlist completeness:**
+  - `epicKey` on `jira_create_issue` is now validated against `JIRA_PROJECTS`.
+  - `jira_get_sprint_issues` now injects `project in (...)` even when `jql` is omitted.
+  - `jira_list_projects` and `jira_list_boards` now filter returned results to projects in `JIRA_PROJECTS`.
+- **`jira_search` custom fields:** Extra fields explicitly requested via the `fields` parameter are now rendered in the search output instead of being silently discarded.
+- **`jira_get_issue` field/output alignment:** Default fetch now requests `parent`, `subtasks`, and `fixVersions` (instead of unused `comment`), and renders `Components`, `Fix Versions`, `Parent`, and `Subtasks` when present. Updated stale `"Plain text description"` schema descriptions to reflect the Markdown default.
+- **Jira error details preserved on `401`/`403`/`404`:** Gateway hints are now paired with Jira's sanitized `errorMessages`/`errors` detail when present rather than discarding the response body.
+
+### Security
+- **Zero production vulnerabilities (`npm audit --omit=dev`):** Upgraded `@modelcontextprotocol/sdk` to `^1.32.3` and `zod` to `^4.6.7`, resolving 10 production advisories (2 critical, 3 high, 5 moderate) that accumulated since `v2.0.0`.
+- Migrated ESLint from deprecated `eslint@8` to `eslint@10` flat config (`eslint.config.mjs`) with `typescript-eslint@8`.
+
 ## [2.0.0] — 2026-09-20
 
 Tool count goes from 20 to 44 (34 registered by default), and four shipped

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { JiraClient } from '../client.js';
+import { ProjectScope } from '../project-scope.js';
 import { JiraProjectSearch, JiraProject, ToolResult } from '../types.js';
 
 const listProjectsSchema = z.object({
@@ -15,7 +16,7 @@ function textResult(text: string, isError = false): ToolResult {
   return { content: [{ type: 'text', text }], isError };
 }
 
-export function createProjectTools(client: JiraClient) {
+export function createProjectTools(client: JiraClient, projectScope?: ProjectScope) {
   return {
     jira_list_projects: {
       description: 'List Jira projects the authenticated user has access to.',
@@ -45,10 +46,22 @@ export function createProjectTools(client: JiraClient) {
           );
         }
 
-        const lines = data.values.map(
+        const visible = projectScope?.isActive
+          ? data.values.filter((p) => projectScope.allows(p.key))
+          : data.values;
+
+        if (visible.length === 0) {
+          return textResult(
+            `No accessible projects match JIRA_PROJECTS (${projectScope!.projects.join(', ')}).`,
+          );
+        }
+
+        const lines = visible.map(
           (p: JiraProject) => `- **${p.key}**: ${p.name} (${p.projectTypeKey})`,
         );
-        const header = `${data.total} project(s) — showing ${data.startAt + 1}-${data.startAt + data.values.length}:`;
+        const header = projectScope?.isActive
+          ? `${visible.length} project(s) matching JIRA_PROJECTS (${projectScope.projects.join(', ')}):`
+          : `${data.total} project(s) — showing ${data.startAt + 1}-${data.startAt + data.values.length}:`;
         return textResult(`${header}\n\n${lines.join('\n')}`);
       },
     },
