@@ -187,4 +187,40 @@ describe('jira_search', () => {
     });
     expect(result.content[0].text).toMatch(/permissions or scope problem/);
   });
+
+  it('renders extra fields explicitly requested via the fields parameter', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({
+          issues: [
+            {
+              key: 'PROJ-42',
+              id: '42',
+              fields: {
+                summary: 'Custom field check',
+                status: { name: 'Open' },
+                assignee: { displayName: 'Alice' },
+                priority: { name: 'Highest' },
+                labels: ['backend', 'p0'],
+                customfield_10016: 5,
+              },
+            },
+          ],
+          isLast: true,
+        }),
+      headers: new Headers(),
+    });
+
+    const tools = createSearchTools(new JiraClient(testConfig));
+    const result = await tools.jira_search.handler({
+      jql: 'project = PROJ',
+      fields: ['summary', 'status', 'assignee', 'priority', 'labels', 'customfield_10016'],
+    });
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0].text).toContain('priority: Highest');
+    expect(result.content[0].text).toContain('labels: backend, p0');
+    expect(result.content[0].text).toContain('customfield_10016: 5');
+  });
 });

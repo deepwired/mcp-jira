@@ -1,7 +1,7 @@
 {
   "name": "mcp-jira-scoped",
-  "version": "2.0.0",
-  "description": "MCP server for Atlassian Jira built on scoped API tokens \u2014 server-side scope enforcement, configurable toolsets, project allowlisting, and Markdown/ADF fidelity",
+  "version": "2.1.0",
+  "description": "MCP server for Atlassian Jira built on scoped API tokens — server-side scope enforcement, configurable toolsets, project allowlisting, and Markdown/ADF fidelity",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
@@ -59,16 +59,16 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "zod": "^3.24.4"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^20.17.50",
-    "@typescript-eslint/eslint-plugin": "^7.18.0",
-    "@typescript-eslint/parser": "^7.18.0",
-    "eslint": "^8.57.1",
-    "prettier": "^3.5.3",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
     "typescript": "^5.8.3",
+    "typescript-eslint": "^8.79.0",
     "vitest": "^3.2.1"
   },
   "files": [

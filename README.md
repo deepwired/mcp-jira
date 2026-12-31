@@ -97,7 +97,7 @@ That covers every default toolset. See [Scopes](#scopes) for the opt-in toolsets
 JIRA_PROJECTS=PROJ,OPS
 ```
 
-Any request naming a different project is refused **before** the API call, and every JQL search is wrapped so it cannot reach outside the list — an `OR` in the query can't escape it. This is a blast-radius control for agent use, not a replacement for Jira permissions: it constrains what the server will ask for, and can't widen what the token already allows.
+Any request naming a different project is refused **before** the API call, `jira_list_projects` and `jira_list_boards` are filtered to the allowlist, and every JQL search (including `jira_get_sprint_issues`) is wrapped so it cannot reach outside the list — an `OR` in the query can't escape it. Note that `jira_download_attachment` and `jira_delete_attachment` take only a numeric `attachmentId` with no project key, so they cannot be pre-filtered by `JIRA_PROJECTS`. This is a blast-radius control for agent use, not a replacement for Jira permissions: it constrains what the server will ask for, and can't widen what the token already allows.
 
 ## Toolsets
 

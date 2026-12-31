@@ -60,9 +60,7 @@ describe('ProjectScope.constrainJql', () => {
   const scope = new ProjectScope(['PROJ', 'OPS']);
 
   it('wraps a plain query', () => {
-    expect(scope.constrainJql('status = Done')).toBe(
-      'project in (PROJ, OPS) AND (status = Done)',
-    );
+    expect(scope.constrainJql('status = Done')).toBe('project in (PROJ, OPS) AND (status = Done)');
   });
 
   it('keeps ORDER BY at the end, where JQL requires it', () => {
@@ -115,9 +113,7 @@ describe('applyProjectScope', () => {
   });
 
   it('checks every key in an issueKeys array', () => {
-    expect(() =>
-      applyProjectScope(scope, { issueKeys: ['PROJ-1', 'OTHER-2'] }),
-    ).toThrow(/OTHER/);
+    expect(() => applyProjectScope(scope, { issueKeys: ['PROJ-1', 'OTHER-2'] })).toThrow(/OTHER/);
   });
 
   it('constrains jql in place', () => {
@@ -125,7 +121,7 @@ describe('applyProjectScope', () => {
     expect(out.jql).toBe('project in (PROJ) AND (status = Done)');
   });
 
-  it('does not mutate the caller\'s object', () => {
+  it("does not mutate the caller's object", () => {
     const args = { jql: 'status = Done' };
     applyProjectScope(scope, args);
     expect(args.jql).toBe('status = Done');
@@ -155,5 +151,38 @@ describe('constrainJql ORDER BY edge cases', () => {
 
   it('does not mistake a field whose name contains ORDER', () => {
     expect(scope.constrainJql('reorderBy = 3')).toBe('project in (PROJ) AND (reorderBy = 3)');
+  });
+});
+
+describe('applyProjectScope additional enforcement', () => {
+  const scope = new ProjectScope(['PROJ', 'OPS']);
+
+  it('blocks an out-of-scope epicKey on issue creation', () => {
+    expect(() =>
+      applyProjectScope(scope, { projectKey: 'PROJ', epicKey: 'SECRET-10' }, 'jira_create_issue'),
+    ).toThrow(/SECRET/);
+  });
+
+  it('allows an in-scope epicKey', () => {
+    const out = applyProjectScope(
+      scope,
+      { projectKey: 'PROJ', epicKey: 'OPS-5' },
+      'jira_create_issue',
+    );
+    expect(out.epicKey).toBe('OPS-5');
+  });
+
+  it('injects project constraint into jira_get_sprint_issues when jql is omitted', () => {
+    const out = applyProjectScope(scope, { sprintId: 7 }, 'jira_get_sprint_issues');
+    expect(out.jql).toBe('project in (PROJ, OPS)');
+  });
+
+  it('wraps jql in jira_get_sprint_issues when jql is supplied', () => {
+    const out = applyProjectScope(
+      scope,
+      { sprintId: 7, jql: 'status != Done' },
+      'jira_get_sprint_issues',
+    );
+    expect(out.jql).toBe('project in (PROJ, OPS) AND (status != Done)');
   });
 });

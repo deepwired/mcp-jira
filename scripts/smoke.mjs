@@ -91,6 +91,12 @@ setTimeout(() => {
   check('every tool has an object schema',
     tools.every((t) => t.inputSchema?.type === 'object'));
   check('every tool has a description', tools.every((t) => (t.description ?? '').length > 20));
+  check('every tool declares MCP annotations',
+    tools.every(
+      (t) =>
+        typeof t.annotations?.readOnlyHint === 'boolean' &&
+        typeof t.annotations?.destructiveHint === 'boolean',
+    ));
   check('nothing written to stderr', err.trim() === '', err.trim().split('\n')[0]?.slice(0, 60));
 
   if (failures.length > 0) {

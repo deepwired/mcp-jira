@@ -14,6 +14,9 @@ import { createAttachmentTools } from '../src/tools/attachments.js';
 import { createFieldTools } from '../src/tools/fields.js';
 import { createWorklogTools } from '../src/tools/worklogs.js';
 import { createMetaTools } from '../src/tools/meta.js';
+import { createAgileTools } from '../src/tools/agile.js';
+import { createVersionTools } from '../src/tools/versions.js';
+import { createFilterTools } from '../src/tools/filters.js';
 
 const testConfig: JiraConfig = {
   instance: 'test',
@@ -23,9 +26,9 @@ const testConfig: JiraConfig = {
   scopes: ['read:jira-work'],
 };
 
-function allImplementedToolNames(): string[] {
+function allImplementedTools() {
   const client = new JiraClient(testConfig);
-  return Object.keys({
+  return {
     ...createIssueTools(client),
     ...createSearchTools(client),
     ...createCommentTools(client),
@@ -36,7 +39,14 @@ function allImplementedToolNames(): string[] {
     ...createFieldTools(client),
     ...createWorklogTools(client),
     ...createMetaTools(client),
-  });
+    ...createAgileTools(client),
+    ...createVersionTools(client),
+    ...createFilterTools(client),
+  };
+}
+
+function allImplementedToolNames(): string[] {
+  return Object.keys(allImplementedTools());
 }
 
 describe('tool registry integrity', () => {
@@ -66,15 +76,33 @@ describe('tool registry integrity', () => {
     expect(bad).toEqual([]);
   });
 
-  it('no implemented tool is missing from the registry and vice versa for shipped toolsets', () => {
-    // Specs may run ahead of implementations for not-yet-built toolsets, but a
-    // default-toolset spec with no implementation would advertise a tool that
-    // cannot be registered.
+  it('no implemented tool is missing from the registry and vice versa', () => {
     const implemented = new Set(allImplementedToolNames());
-    const missing = Object.entries(TOOL_SPECS)
-      .filter(([name, spec]) => DEFAULT_TOOLSETS.includes(spec.toolset) && !implemented.has(name))
-      .map(([name]) => name);
+    const missing = Object.keys(TOOL_SPECS).filter((name) => !implemented.has(name));
     expect(missing).toEqual([]);
+  });
+
+  it('every spec declares complete MCP ToolAnnotations consistent with confirm guards', () => {
+    const tools = allImplementedTools();
+    for (const [name, spec] of Object.entries(TOOL_SPECS)) {
+      const a = spec.annotations;
+      expect(typeof a.readOnlyHint, name).toBe('boolean');
+      expect(typeof a.destructiveHint, name).toBe('boolean');
+      expect(typeof a.idempotentHint, name).toBe('boolean');
+      expect(typeof a.openWorldHint, name).toBe('boolean');
+
+      const tool = tools[name as keyof typeof tools];
+      const hasConfirm = 'confirm' in tool.inputSchema.shape;
+      if (hasConfirm) {
+        expect(a.destructiveHint, `${name} has confirm guard so must be destructive`).toBe(true);
+        expect(a.readOnlyHint, `${name} is destructive so cannot be readOnly`).toBe(false);
+      }
+      if (a.readOnlyHint) {
+        expect(a.destructiveHint, `${name} cannot be both readOnly and destructive`).toBe(false);
+      }
+    }
+    // Attachment downloads write to local disk, so must not claim readOnlyHint.
+    expect(TOOL_SPECS.jira_download_attachment.annotations.readOnlyHint).toBe(false);
   });
 });
 

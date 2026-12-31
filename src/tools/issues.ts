@@ -38,13 +38,16 @@ const createIssueSchema = z.object({
   projectKey: z.string().min(1, 'projectKey is required'),
   summary: z.string().min(1, 'summary is required'),
   issueType: z.string().default('Task').describe('Issue type: Task, Bug, Story, Epic, etc.'),
-  description: z.string().optional().describe('Plain text description'),
+  description: z
+    .string()
+    .optional()
+    .describe('Issue description (Markdown by default; see format).'),
   assigneeAccountId: z.string().optional(),
   priority: z.string().optional().describe('Priority name: Highest, High, Medium, Low, Lowest'),
   labels: z.array(z.string()).optional(),
   epicKey: z.string().optional().describe('Epic link (parent issue key)'),
   customFields: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .optional()
     .describe('Custom fields as key-value pairs, e.g. {"customfield_10104": {"value": "Product"}}'),
   format: formatIn,
@@ -57,7 +60,7 @@ const updateIssueSchema = z.object({
     .string()
     .nullable()
     .optional()
-    .describe('Plain text description. Pass null to clear the field.'),
+    .describe('Issue description (Markdown by default; see format). Pass null to clear the field.'),
   assigneeAccountId: z
     .string()
     .nullable()
@@ -66,7 +69,7 @@ const updateIssueSchema = z.object({
   priority: z.string().nullable().optional().describe('Priority name. Pass null to clear.'),
   labels: z.array(z.string()).optional().describe('Replaces all labels. Pass [] to clear.'),
   customFields: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .optional()
     .describe(
       'Custom fields as key-value pairs, e.g. {"customfield_10016": 2}. ' +
@@ -82,7 +85,7 @@ const transitionIssueSchema = z.object({
     .optional()
     .describe('Transition ID. If omitted, lists available transitions.'),
   fields: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .optional()
     .describe(
       'Fields required by the transition screen, e.g. {"resolution": {"name": "Fixed"}}. Use jira_get_transitions to discover required fields.',
@@ -156,6 +159,47 @@ function formatIssue(
     `Labels: ${Array.isArray(f.labels) && f.labels.length > 0 ? (f.labels as string[]).join(', ') : 'None'}`,
   ];
 
+  const components = Array.isArray(f.components)
+    ? (f.components as Array<Record<string, unknown>>)
+        .map((c) => c?.name)
+        .filter((n): n is string => typeof n === 'string' && n !== '')
+    : [];
+  if (components.length > 0) {
+    lines.push(`Components: ${components.join(', ')}`);
+  }
+
+  const fixVersions = Array.isArray(f.fixVersions)
+    ? (f.fixVersions as Array<Record<string, unknown>>)
+        .map((v) => v?.name)
+        .filter((n): n is string => typeof n === 'string' && n !== '')
+    : [];
+  if (fixVersions.length > 0) {
+    lines.push(`Fix Versions: ${fixVersions.join(', ')}`);
+  }
+
+  const parent = f.parent as { key?: string; fields?: { summary?: string } } | undefined;
+  if (parent?.key) {
+    const parentSummary = parent.fields?.summary ? `: ${parent.fields.summary}` : '';
+    lines.push(`Parent: ${parent.key}${parentSummary}`);
+  }
+
+  const subtasks = Array.isArray(f.subtasks)
+    ? (
+        f.subtasks as Array<{
+          key?: string;
+          fields?: { summary?: string; status?: { name?: string } };
+        }>
+      ).filter((s) => Boolean(s?.key))
+    : [];
+  if (subtasks.length > 0) {
+    const formatted = subtasks.map((s) => {
+      const st = s.fields?.status?.name ? ` [${s.fields.status.name}]` : '';
+      const sum = s.fields?.summary ? ` ${s.fields.summary}` : '';
+      return `  - ${s.key}:${sum}${st}`;
+    });
+    lines.push(`Subtasks (${subtasks.length}):\n${formatted.join('\n')}`);
+  }
+
   // A cleared rich-text field comes back as an empty ADF document rather than
   // null, and an object is always truthy — so check the rendered text instead,
   // or every cleared description prints an empty "Description:" header.
@@ -184,7 +228,7 @@ export function createIssueTools(client: JiraClient) {
   return {
     jira_get_issue: {
       description:
-        'Get a Jira issue by key (e.g. PROJ-123). Returns summary, status, assignee, description, comments. Pass includeCustomFields: true to also return all custom fields.',
+        'Get a Jira issue by key (e.g. PROJ-123). Returns summary, status, assignee, description, labels, components, parent, subtasks, and fix versions. Pass includeCustomFields: true to also return all custom fields.',
       inputSchema: getIssueSchema,
       handler: async (args: Record<string, unknown>): Promise<ToolResult> => {
         const parsed = getIssueSchema.parse(args);
@@ -195,7 +239,7 @@ export function createIssueTools(client: JiraClient) {
           fields = '*all';
         } else {
           fields =
-            'summary,status,issuetype,priority,assignee,reporter,description,labels,components,comment';
+            'summary,status,issuetype,priority,assignee,reporter,description,labels,components,parent,subtasks,fixVersions';
         }
         const res = await client.get<JiraIssue>(
           `/rest/api/3/issue/${encodeURIComponent(parsed.issueKey)}?fields=${fields}`,
