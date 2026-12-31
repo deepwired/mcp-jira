@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.deepwired/mcp-jira-scoped",
-  "description": "Jira MCP server with scoped API tokens via the api.atlassian.com gateway \u2014 server-side scope enforcement, toolset gating, and project allowlisting",
+  "description": "Jira MCP server for scoped API tokens — scope enforcement, toolset gating, and project allowlists",
   "repository": {
     "url": "https://github.com/deepwired/mcp-jira",
     "source": "github"
