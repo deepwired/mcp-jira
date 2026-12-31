@@ -35,6 +35,13 @@ check('server.json version matches', server.version === version,
   `found ${server.version}`);
 check('server.json package version matches', server.packages?.[0]?.version === version,
   `found ${server.packages?.[0]?.version}`);
+check(
+  'server.json description is <= 100 chars (MCP Registry limit)',
+  typeof server.description === 'string' &&
+    server.description.length > 0 &&
+    server.description.length <= 100,
+  `found ${server.description?.length ?? 0} chars`,
+);
 
 // --- changelog documents this release ----------------------------------------
 const changelog = read('CHANGELOG.md');
